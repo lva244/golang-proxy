@@ -16,8 +16,6 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	t.Skip("TODO(ex-1): GET /healthz")
-
 	o := newOrigin(t, hello)
 	e := newEdge(t, storage.Route{Prefix: "/", Upstream: o.URL})
 

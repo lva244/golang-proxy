@@ -53,6 +53,9 @@ func (e *Edge) Handler() http.Handler {
 	r.Use(gin.Logger(), gin.Recovery())
 
 	// TODO(ex-1): add GET /healthz for the load balancer in front of us.
+	r.GET("/healthz", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"routes": len(e.Routes())})
+	})
 	// TODO(ex-2): add a requestID step in front of the chain.
 
 	// NoRoute catches every path, because the paths we proxy are only
