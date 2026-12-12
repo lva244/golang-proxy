@@ -35,8 +35,6 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestRequestID(t *testing.T) {
-	t.Skip("TODO(ex-2): requestID step")
-
 	seen := make(chan string, 2)
 	o := newOrigin(t, func(_ http.ResponseWriter, r *http.Request) { seen <- r.Header.Get("X-Request-ID") })
 	e := newEdge(t, storage.Route{Prefix: "/", Upstream: o.URL})

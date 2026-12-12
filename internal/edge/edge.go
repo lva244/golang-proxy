@@ -20,6 +20,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"crypto/rand"
+	"encoding/hex"
+
 	"github.com/gin-gonic/gin"
 
 	"golang-proxy/internal/storage"
@@ -56,12 +59,36 @@ func (e *Edge) Handler() http.Handler {
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"routes": len(e.Routes())})
 	})
+
 	// TODO(ex-2): add a requestID step in front of the chain.
+	r.Use(e.requestID)
 
 	// NoRoute catches every path, because the paths we proxy are only
 	// known at run time (they come from the control plane).
 	r.NoRoute(e.match, e.fromLocal, e.fromShared, e.fromOrigin)
 	return r
+}
+
+func (e *Edge) requestID(c *gin.Context) {
+	id := c.GetHeader("X-Request-ID")
+
+	if id == "" {
+		id = newRequestID()
+		c.Request.Header.Set("X-Request-ID", id)
+	}
+
+	c.Writer.Header().Set("X-Request-ID", id) // Set the response's "X-Request-ID" header = request ID
+	c.Next()
+}
+
+// New request IDs are 16 random bytes, hex-encoded, with a timestamp prefix for easier debugging.
+func newRequestID() string {
+	bytes := make([]byte, 16)
+	if _, err := rand.Read(bytes); err != nil {
+		return time.Now().Format("20060102-150405.000000")
+	}
+
+	return time.Now().Format("20060102-150405.000000") + "-" + hex.EncodeToString(bytes)
 }
 
 // SetRoutes replaces the route table. Requests already in flight keep the
