@@ -56,8 +56,6 @@ func TestRequestID(t *testing.T) {
 }
 
 func TestTTLHonorsMaxAge(t *testing.T) {
-	t.Skip("TODO(ex-3): honor Cache-Control max-age")
-
 	rt := storage.Route{CacheTTL: 60}
 	tests := []struct {
 		cacheControl string

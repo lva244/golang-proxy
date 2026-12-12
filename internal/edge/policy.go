@@ -2,6 +2,7 @@ package edge
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,9 +60,34 @@ func storable(resp *http.Response) bool {
 }
 
 // ttl returns how long to keep the response.
-//
 // TODO(ex-3): only the route's TTL is used. When the origin sends
 // "Cache-Control: max-age=N", keep it for at most N seconds.
-func ttl(rt storage.Route, _ *http.Response) time.Duration {
+func ttl(rt storage.Route, resp *http.Response) time.Duration {
+	if rt.CacheTTL <= 0 {
+		return 0
+	}
+
+	if max, ok := hasMaxAge(resp); ok && max < time.Duration(rt.CacheTTL)*time.Second {
+		return max
+	}
+
 	return time.Duration(rt.CacheTTL) * time.Second
+}
+
+func hasMaxAge(resp *http.Response) (time.Duration, bool) {
+	cc := strings.ToLower(resp.Header.Get("Cache-Control"))
+
+	for _, part := range strings.Split(cc, ",") {
+		part = strings.TrimSpace(part)
+
+		if v, found := strings.CutPrefix(part, "max-age="); found {
+			seconds, err := strconv.ParseUint(strings.TrimSpace(v), 10, 32)
+
+			if err == nil {
+				return time.Duration(seconds) * time.Second, true
+			}
+		}
+	}
+
+	return 0, false
 }
