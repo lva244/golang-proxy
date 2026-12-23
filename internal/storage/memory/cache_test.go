@@ -49,8 +49,6 @@ func TestCachePurge(t *testing.T) {
 
 // Exercise 6. Delete the t.Skip line once MaxEntries is enforced.
 func TestCacheEvictsLeastRecentlyUsed(t *testing.T) {
-	t.Skip("TODO(ex-6): enforce MaxEntries with LRU eviction")
-
 	ctx := context.Background()
 	c := NewCache()
 	c.MaxEntries = 2
