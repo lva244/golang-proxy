@@ -18,6 +18,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -48,7 +50,12 @@ func main() {
 	e := edge.New(memory.NewCache(), rediscache.New(rdb))
 	e.Timeout = 10 * time.Second // not enforced until ex-8
 
-	ctx := context.Background()
+	// Catch SIGINT/SIGTERM so we can shut down gracefully. The context is canceled when the signal arrives.
+	// SIGINT is os.Interrupt.
+	const shutdownTimeout = 20 * time.Second
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	b := bus.New(rdb)
 	go e.Sync(ctx, b, 30*time.Second)
 	go e.Heartbeat(ctx, b, *url, 2*time.Second)
@@ -58,5 +65,33 @@ func main() {
 	// with a deadline so open requests can finish.
 	srv := &http.Server{Addr: *addr, Handler: e.Handler()}
 	log.Printf("edge on %s", *addr)
-	log.Fatal(srv.ListenAndServe())
+
+	// Make a channel to hear from ListenAndServe
+	errListen := make(chan error, 1)
+	go func() {
+		errListen <- srv.ListenAndServe()
+	}()
+
+	// Wait for either ListenAndServe to return an error, or for the context to be canceled.
+	select {
+	case err := <-errListen:
+		log.Fatal(err)
+	case <-ctx.Done():
+		stop() // This is for the second Ctrl+C to kill the process immediately
+
+		log.Printf("edge shutting down")
+
+		// Give the server a few seconds to finish handling requests before shutting down.
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+
+		// Shut down the server gracefully. If it takes longer than that grace period, force close it.
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			log.Printf("graceful shutdown failed, forcing close: %v", err)
+
+			if closeErr := srv.Close(); closeErr != nil {
+				log.Printf("force close server: %v", closeErr)
+			}
+		}
+	}
 }
