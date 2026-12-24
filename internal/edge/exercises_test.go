@@ -123,8 +123,6 @@ func TestOneOriginFetchPerKey(t *testing.T) {
 }
 
 func TestOriginTimeout(t *testing.T) {
-	t.Skip("TODO(ex-8): enforce Edge.Timeout")
-
 	o := newOrigin(t, func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-time.After(2 * time.Second): // a hung origin

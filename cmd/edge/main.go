@@ -46,7 +46,7 @@ func main() {
 
 	// L1 lives in this process; L2 is shared by every edge.
 	e := edge.New(memory.NewCache(), rediscache.New(rdb))
-	e.Timeout = 10 * time.Second // not enforced until ex-8
+	e.Timeout = 10 * time.Second
 
 	ctx := context.Background()
 	b := bus.New(rdb)

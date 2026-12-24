@@ -2,6 +2,8 @@ package edge
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -93,8 +95,7 @@ func (e *Edge) fromOrigin(c *gin.Context) {
 			pr.SetXForwarded()
 		},
 		// ModifyResponse runs after the origin answers, before the client
-		// sees anything. If the origin is unreachable it does not run and
-		// ReverseProxy answers 502 Bad Gateway by itself.
+		// sees anything.
 		ModifyResponse: func(resp *http.Response) error {
 			if !cacheable {
 				resp.Header.Set("X-Cache", bypass)
@@ -106,7 +107,26 @@ func (e *Edge) fromOrigin(c *gin.Context) {
 			}
 			return nil
 		},
+		// ErrorHandler runs if the origin fails to answer. We log and answer 502 or 504.
+		ErrorHandler: func(_ http.ResponseWriter, _ *http.Request, err error) {
+			e.log.Warn("origin request failed", "upstream", rt.Upstream, "err", err)
+
+			status := http.StatusBadGateway
+			if errors.Is(err, context.DeadlineExceeded) {
+				status = http.StatusGatewayTimeout
+			}
+			c.AbortWithStatusJSON(status, gin.H{"error": http.StatusText(status)})
+		},
 	}
+
+	// If the edge has a timeout, wrap the request's context so it is canceled when the deadline expires.
+	// The proxy will then call ErrorHandler with context.DeadlineExceeded.
+	if e.Timeout > 0 {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), e.Timeout)
+		defer cancel()
+		c.Request = c.Request.WithContext(ctx)
+	}
+
 	proxy.ServeHTTP(c.Writer, c.Request)
 }
 
