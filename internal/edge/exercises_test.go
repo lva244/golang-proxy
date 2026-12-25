@@ -97,8 +97,6 @@ func TestCacheKeyIgnoresQueryOrder(t *testing.T) {
 }
 
 func TestOneOriginFetchPerKey(t *testing.T) {
-	t.Skip("TODO(ex-5): stop the cache stampede")
-
 	o := newOrigin(t, func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(200 * time.Millisecond) // a slow page
 		hello(w, r)
@@ -106,7 +104,7 @@ func TestOneOriginFetchPerKey(t *testing.T) {
 	e := newEdge(t, storage.Route{Prefix: "/", Upstream: o.URL, CacheTTL: 60})
 
 	var wg sync.WaitGroup
-	for range 20 {
+	for range 100 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -118,7 +116,7 @@ func TestOneOriginFetchPerKey(t *testing.T) {
 	wg.Wait()
 
 	if n := o.hits.Load(); n != 1 {
-		t.Fatalf("20 concurrent misses sent %d requests to the origin, want 1", n)
+		t.Fatalf("100 concurrent misses sent %d requests to the origin, want 1", n)
 	}
 }
 

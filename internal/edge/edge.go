@@ -3,8 +3,8 @@
 // Every request walks the same chain of gin handlers. Each step either
 // answers and stops the chain (c.Abort), or passes to the next one:
 //
-//	match → fromLocal → fromShared → fromOrigin
-//	  │         │            │            └ ask the origin, maybe store the reply
+//	match → fromLocal → fromShared → stopStampede →fromOrigin
+//	  │         │            │            				└ ask the origin, maybe store the reply
 //	  │         │            └ L2: Redis, shared by every edge
 //	  │         └ L1: this process's memory
 //	  └ pick a route by longest prefix; 404 if none
@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/singleflight"
 
 	"golang-proxy/internal/storage"
 )
@@ -41,6 +42,8 @@ type Edge struct {
 	shared storage.Cache // L2
 	routes atomic.Pointer[[]storage.Route]
 	log    *slog.Logger
+
+	flight singleflight.Group
 }
 
 // New returns an edge with no routes. Call SetRoutes or Sync to load them.
@@ -65,7 +68,7 @@ func (e *Edge) Handler() http.Handler {
 
 	// NoRoute catches every path, because the paths we proxy are only
 	// known at run time (they come from the control plane).
-	r.NoRoute(e.match, e.fromLocal, e.fromShared, e.fromOrigin)
+	r.NoRoute(e.match, e.fromLocal, e.fromShared, e.stopStampede, e.fromOrigin)
 	return r
 }
 
